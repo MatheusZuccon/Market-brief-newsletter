@@ -22,6 +22,9 @@
       {% elif state == "complete" %}
         <h2>Descadastro confirmado</h2>
         <p>Este endereço não receberá novas edições da newsletter.</p>
+      {% elif state == "unavailable" %}
+        <h2>Descadastro temporariamente indisponível</h2>
+        <p>Não foi possível validar este link agora. Tente novamente mais tarde.</p>
       {% else %}
         <h2>Link inválido ou expirado</h2>
         <p>Não foi possível confirmar o descadastro por este link.</p>

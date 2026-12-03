@@ -86,6 +86,9 @@ def subscribe():
 def unsubscribe(token: str):
     try:
         subscriber_id = load_unsubscribe_token(token)
+    except RuntimeError:
+        app.logger.exception("Unsubscribe token configuration is unavailable.")
+        return render_template("unsubscribe.html", state="unavailable"), 503
     except (BadSignature, ValueError):
         return render_template("unsubscribe.html", state="invalid"), 400
 

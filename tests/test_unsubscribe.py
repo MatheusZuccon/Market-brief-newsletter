@@ -63,6 +63,13 @@ class UnsubscribeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.connection.deleted_ids, [])
 
+    def test_missing_secret_returns_service_unavailable(self):
+        with patch.dict(os.environ, {"NEWSLETTER_UNSUBSCRIBE_SECRET": ""}):
+            response = self.client.get("/unsubscribe/any-token")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"Descadastro temporariamente indispon\xc3\xadvel", response.data)
+
     def test_unsubscribe_url_requires_https(self):
         with patch.dict(os.environ, {"NEWSLETTER_UNSUBSCRIBE_SECRET": "test-secret"}):
             with self.assertRaises(ValueError):
