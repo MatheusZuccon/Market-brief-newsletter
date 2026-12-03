@@ -4,9 +4,12 @@ import os
 import re
 
 from flask import Flask, jsonify, render_template, request
+from itsdangerous import BadSignature
 import psycopg
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
+
+from unsubscribe import load_unsubscribe_token
 
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -77,6 +80,21 @@ def subscribe():
         success=True,
         message=f"Pronto, {first_name}! Sua inscrição foi confirmada.",
     ), 201
+
+
+@app.route("/unsubscribe/<token>", methods=["GET", "POST"])
+def unsubscribe(token: str):
+    try:
+        subscriber_id = load_unsubscribe_token(token)
+    except (BadSignature, ValueError):
+        return render_template("unsubscribe.html", state="invalid"), 400
+
+    if request.method == "GET":
+        return render_template("unsubscribe.html", state="confirm", token=token)
+
+    with get_db_connection() as connection:
+        connection.execute("DELETE FROM subscribers WHERE id = %s", (subscriber_id,))
+    return render_template("unsubscribe.html", state="complete")
 
 
 if __name__ == "__main__":

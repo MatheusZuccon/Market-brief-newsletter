@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Market Brief | Descadastro</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #f5f7fa; color: #10233f; font: 16px/1.5 Arial, sans-serif; }
+      main { box-sizing: border-box; max-width: 560px; margin: 10vh auto; padding: 32px; background: #fff; border-radius: 12px; }
+      button { padding: 12px 18px; border: 0; border-radius: 6px; background: #0b1f3a; color: #fff; font: inherit; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Market Brief</h1>
+      {% if state == "confirm" %}
+        <h2>Cancelar inscrição</h2>
+        <p>Confirma que não quer mais receber a newsletter?</p>
+        <form method="post" action="{{ url_for('unsubscribe', token=token) }}">
+          <button type="submit">Confirmar descadastro</button>
+        </form>
+      {% elif state == "complete" %}
+        <h2>Descadastro confirmado</h2>
+        <p>Este endereço não receberá novas edições da newsletter.</p>
+      {% else %}
+        <h2>Link inválido ou expirado</h2>
+        <p>Não foi possível confirmar o descadastro por este link.</p>
+      {% endif %}
+    </main>
+  </body>
+</html>

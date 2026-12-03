@@ -15,22 +15,32 @@ from email.message import EmailMessage
 from pathlib import Path
 from html import unescape
 import re
+from typing import TypedDict
 
 import psycopg
 from psycopg.rows import dict_row
+
+from unsubscribe import create_unsubscribe_url
 
 
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 587
 
 
-def get_subscribers() -> list[dict[str, str]]:
+class Subscriber(TypedDict):
+    id: int
+    first_name: str
+    last_name: str
+    email: str
+
+
+def get_subscribers() -> list[Subscriber]:
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise RuntimeError("A variável de ambiente DATABASE_URL não foi configurada.")
     with psycopg.connect(database_url, row_factory=dict_row) as connection:
         return connection.execute(
-            "SELECT first_name, last_name, email FROM subscribers ORDER BY id"
+            "SELECT id, first_name, last_name, email FROM subscribers ORDER BY id"
         ).fetchall()
 
 
@@ -43,16 +53,27 @@ def html_to_text(html: str) -> str:
 
 
 def build_message(
-    sender: str, recipient: dict[str, str], subject: str, body: str, html: str | None
+    sender: str,
+    recipient: Subscriber,
+    subject: str,
+    body: str,
+    html: str | None,
+    unsubscribe_url: str,
 ) -> EmailMessage:
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = f"Market Brief <{sender}>"
     message["To"] = recipient["email"]
-    plain_content = f"Olá, {recipient['first_name']}!\n\n{body}\n\nAté a próxima,\nEquipe Market Brief"
+    personalized_body = body.replace("{{first_name}}", recipient["first_name"])
+    plain_content = (
+        f"Olá, {recipient['first_name']}!\n\n{personalized_body}\n\n"
+        f"Cancelar inscrição: {unsubscribe_url}\n\n"
+        "Até a próxima,\nEquipe Market Brief"
+    )
     message.set_content(plain_content)
     if html:
         personalized_html = html.replace("{{first_name}}", recipient["first_name"])
+        personalized_html = personalized_html.replace("{{unsubscribe_url}}", unsubscribe_url)
         message.add_alternative(personalized_html, subtype="html")
     return message
 
@@ -109,6 +130,31 @@ def main() -> int:
         print("Não há assinantes cadastrados para receber a newsletter.")
         return 0
 
+    messages = []
+    if args.send:
+        if html and "{{unsubscribe_url}}" not in html:
+            print(
+                "O HTML precisa incluir {{unsubscribe_url}} no link de descadastro.",
+                file=sys.stderr,
+            )
+            return 2
+        base_url = os.environ.get("NEWSLETTER_BASE_URL", "")
+        try:
+            messages = [
+                build_message(
+                    os.environ.get("NEWSLETTER_SENDER_EMAIL", ""),
+                    subscriber,
+                    args.subject,
+                    body,
+                    html,
+                    create_unsubscribe_url(base_url, subscriber["id"]),
+                )
+                for subscriber in subscribers
+            ]
+        except (RuntimeError, ValueError) as error:
+            print(f"Erro na configuração de descadastro: {error}", file=sys.stderr)
+            return 2
+
     print(f"Assunto: {args.subject}")
     print(f"Assinantes encontrados: {len(subscribers)}")
     for subscriber in subscribers:
@@ -133,9 +179,9 @@ def main() -> int:
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as server:
         server.starttls()
         server.login(sender, app_password)
-        for subscriber in subscribers:
+        for subscriber, message in zip(subscribers, messages):
             try:
-                server.send_message(build_message(sender, subscriber, args.subject, body, html))
+                server.send_message(message)
                 sent += 1
                 print(f"Enviado: {subscriber['email']}")
             except smtplib.SMTPException as error:
